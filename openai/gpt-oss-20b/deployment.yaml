@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpt-oss-20b
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gpt-oss-20b
+  template:
+    metadata:
+      labels:
+        app: gpt-oss-20b
+    spec:
+      runtimeClassName: nvidia
+      containers:
+        - name: gpt-oss-20b
+          image: vllm/vllm-openai:latest
+          command: ["vllm"]
+          args: [
+            "serve",
+            "openai/gpt-oss-20b",
+            "--host", "0.0.0.0",
+            "--port", "8001",
+            "--gpu-memory-utilization", "0.80",
+            "--max-model-len", "4096",
+            "--enable-log-requests",
+            "--tensor-parallel-size", "1"
+          ] 
+          ports:
+            - containerPort: 8001
+          env:
+            - name: CUDA_VISIBLE_DEVICES
+              value: "1"
+            - name: HUGGING_FACE_HUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: hf-token-secret
+            - name: VLLM_LOGGING_LEVEL
+              value: DEBUG
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: compute,utility
+          resources:
+            requests:
+              cpu: 6
+              memory: 20Gi
+              nvidia.com/gpu: 1
+            limits:
+              cpu: 12
+              memory: 48Gi
+              nvidia.com/gpu: 1
+          volumeMounts:
+            - name: cache-volume
+              mountPath: /root/.cache/huggingface
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: cache-volume
+          persistentVolumeClaim:
+            claimName: gpt-oss-20b-cache
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 32Gi
+
